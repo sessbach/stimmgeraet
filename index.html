@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gitarren-Stimmgerät</title>
+<meta name="claude:search" content="Ein Stimmgerät für Gitarre in Standardstimmung E A D G H E. Es hört über das Mikrofon die angeschlagene Saite, zeigt den Ton und die Abweichung in Cent auf einer Skala mit Zeiger. Zusätzlich spielt es Referenztöne zum Stimmen nach Gehör. Ähnlich wie ein Clip-Tuner oder eine Tuner-App.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f6f6f7,#1d1f22);--ink:light-dark(#111214,#eceef0);--mute:light-dark(#6b6f76,#8c9098);--line:light-dark(#c9cbcf,#34373c);--acc:#ff4f00;--ok:light-dark(#0a8f4a,#2fd27a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif;overflow-x:clip}
+main{max-width:720px;margin:0 auto;padding:20px 16px 40px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+h1{font-size:32px;line-height:1.05;font-weight:500;margin:0 0 4px}
+.sub{color:var(--mute);margin:0 0 20px;font-size:15px}
+.dial{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px 16px 18px}
+.read{display:flex;align-items:baseline;justify-content:center;gap:10px}
+#note{font-size:96px;line-height:1;font-weight:700;letter-spacing:-.02em}
+#oct{font-size:28px;color:var(--mute)}
+#cents{text-align:center;font-size:18px;color:var(--mute);height:28px;margin-top:4px}
+#freq{text-align:center;font-size:14px;color:var(--mute)}
+.scale{position:relative;height:74px;margin:18px 0 6px}
+.ticks{position:absolute;inset:0;display:flex;justify-content:space-between;align-items:flex-end}
+.ticks i{width:2px;background:var(--line);height:22px}
+.ticks i.m{height:36px;background:var(--mute)}
+.ticks i.c{height:58px;background:var(--ok);width:3px}
+#needle{position:absolute;left:50%;bottom:0;width:4px;height:70px;margin-left:-2px;background:var(--acc);border-radius:2px;transition:left .12s linear;opacity:.25}
+.lbl{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+.dial.on #needle{opacity:1}
+.dial.in #note{color:var(--ok)}
+.dial.in #needle{background:var(--ok)}
+#hint{text-align:center;font-weight:500;margin-top:10px;min-height:24px}
+</style>
+<h1>Stimmgerät</h1>
+<p class="sub">Standardstimmung E A D G H E. Saite anschlagen, Zeiger in die Mitte bringen.</p>
+<section class="dial" id="dial">
+  <div class="read"><span id="note">–</span><span id="oct"></span></div>
+  <div id="cents">&nbsp;</div>
+  <div class="scale"><div class="ticks" id="ticks"></div><div id="needle"></div></div>
+  <div class="lbl"><span>−50 ct · zu tief</span><span>zu hoch · +50 ct</span></div>
+  <div id="freq">&nbsp;</div>
+  <div id="hint"></div>
+</section>
+
+<style>
+.ctl{display:flex;gap:10px;margin:18px 0 10px;flex-wrap:wrap}
+#mic{flex:1 1 220px;min-height:52px;border:0;border-radius:12px;background:var(--acc);color:#fff;font-weight:500;font-size:17px}
+#mic.live{background:var(--ink);color:var(--bg)}
+.strings{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.strings button{min-height:64px;border:1px solid var(--line);border-radius:12px;background:var(--panel);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.1}
+.strings b{font-size:22px;font-weight:700}
+.strings small{font-size:13px;color:var(--mute)}
+.strings button.act{border-color:var(--acc);box-shadow:inset 0 0 0 2px var(--acc)}
+.strings button.done b{color:var(--ok)}
+.note{font-size:13px;color:var(--mute);margin-top:14px}
+#err{color:var(--acc);font-size:14px;margin-top:8px;min-height:20px}
+</style>
+<div class="ctl"><button id="mic" type="button">Mikrofon starten</button></div>
+<div id="err"></div>
+<div class="strings" id="strings"></div>
+<p class="note">Tippe auf eine Saite für den Referenzton (Stimmen nach Gehör). Ohne Antippen erkennt das Stimmgerät die gespielte Saite automatisch.</p>
+</main>
+
+<script>
+{
+const S=[{n:'E',o:2,f:82.41,s:6},{n:'A',o:2,f:110,s:5},{n:'D',o:3,f:146.83,s:4},{n:'G',o:3,f:196,s:3},{n:'H',o:3,f:246.94,s:2},{n:'E',o:4,f:329.63,s:1}];
+const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','B','H'];
+const $=id=>document.getElementById(id);
+$('ticks').innerHTML=Array.from({length:21},(_,i)=>`<i class="${i===10?'c':i%5===0?'m':''}"></i>`).join('');
+$('strings').innerHTML=S.map((s,i)=>`<button type="button" data-i="${i}" aria-label="Saite ${s.s}, ${s.n}${s.o}"><b>${s.n}</b><small>${s.s}. Saite</small></button>`).join('');
+const btns=[...document.querySelectorAll('.strings button')];
+let ctx,an,buf,stream,raf,locked=-1,hist=[],inTune=0;
+
+function actx(){if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')ctx.resume();return ctx}
+
+function pluck(f){
+  const c=actx(),t=c.currentTime,g=c.createGain();
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.35,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+2.6);
+  g.connect(c.destination);
+  [[1,1],[2,.5],[3,.25],[4,.12]].forEach(([h,a])=>{const o=c.createOscillator(),og=c.createGain();o.type='triangle';o.frequency.value=f*h;og.gain.value=a;o.connect(og).connect(g);o.start(t);o.stop(t+2.7)});
+}
+
+btns.forEach(b=>b.addEventListener('click',()=>{
+  const i=+b.dataset.i;
+  locked=locked===i?-1:i;
+  btns.forEach((x,j)=>x.classList.toggle('act',j===locked));
+  if(locked>=0)pluck(S[i].f);
+}));
+
+function detect(b,sr){
+  let rms=0;for(const v of b)rms+=v*v;rms=Math.sqrt(rms/b.length);
+  if(rms<0.01)return -1;
+  const N=b.length,minL=Math.floor(sr/1000),maxL=Math.floor(sr/60);
+  const c=new Float32Array(maxL+2);
+  for(let l=minL;l<=maxL+1;l++){let s=0;for(let i=0;i<N-l;i++)s+=b[i]*b[i+l];c[l]=s}
+  let e=0;for(let i=0;i<N;i++)e+=b[i]*b[i];
+  let best=-1,bv=0;
+  for(let l=minL+1;l<=maxL;l++){if(c[l]>c[l-1]&&c[l]>=c[l+1]&&c[l]>bv){bv=c[l];best=l}}
+  if(best<0||bv/e<0.3)return -1;
+  // erste Spitze nahe Maximum nehmen (gegen Oktavfehler)
+  for(let l=minL+1;l<best;l++){if(c[l]>c[l-1]&&c[l]>=c[l+1]&&c[l]>0.9*bv){best=l;break}}
+  const a=c[best-1],m=c[best],z=c[best+1],p=(a-z)/(2*(a-2*m+z))||0;
+  return sr/(best+p);
+}
+
+function show(f){
+  const dial=$('dial');
+  if(f<0){dial.classList.remove('on','in');$('hint').textContent=stream?'Spiel eine Saite …':'';return}
+  hist.push(f);if(hist.length>5)hist.shift();
+  const sm=[...hist].sort((x,y)=>x-y)[hist.length>>1];
+  let i=locked;
+  if(i<0){let d=1e9;S.forEach((s,j)=>{const k=Math.abs(1200*Math.log2(sm/s.f));if(k<d){d=k;i=j}})}
+  const t=S[i],ct=1200*Math.log2(sm/t.f);
+  const midi=Math.round(69+12*Math.log2(sm/440));
+  const near=Math.abs(ct)<=100;
+  $('note').textContent=near?t.n:NAMES[(midi%12+12)%12];
+  $('oct').textContent=near?t.s+'. Saite':Math.floor(midi/12)-1;
+  const cc=Math.max(-50,Math.min(50,ct));
+  $('needle').style.left=(50+cc)+'%';
+  $('cents').textContent=(ct>0?'+':ct<0?'−':'')+Math.abs(ct).toFixed(0)+' ct';
+  $('freq').textContent=sm.toFixed(1)+' Hz · Ziel '+t.f.toFixed(1)+' Hz';
+  const ok=Math.abs(ct)<5;
+  dial.classList.add('on');dial.classList.toggle('in',ok);
+  if(ok){if(++inTune>8)btns[i].classList.add('done')}else inTune=0;
+  $('hint').textContent=!near?'Weit daneben – grob Richtung '+t.n+' drehen':ok?'Gestimmt':ct<0?'Zu tief – Saite spannen':'Zu hoch – Saite lockern';
+  btns.forEach((x,j)=>x.classList.toggle('act',j===i));
+}
+
+function loop(){an.getFloatTimeDomainData(buf);show(detect(buf,ctx.sampleRate));raf=requestAnimationFrame(loop)}
+
+$('mic').addEventListener('click',async()=>{
+  const m=$('mic');
+  if(stream){cancelAnimationFrame(raf);stream.getTracks().forEach(t=>t.stop());stream=null;m.textContent='Mikrofon starten';m.classList.remove('live');show(-1);$('note').textContent='–';$('oct').textContent='';$('cents').innerHTML='&nbsp;';$('freq').innerHTML='&nbsp;';return}
+  $('err').textContent='';
+  try{
+    if(!navigator.mediaDevices?.getUserMedia)throw new Error('na');
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    const c=actx();an=c.createAnalyser();an.fftSize=4096;buf=new Float32Array(an.fftSize);
+    c.createMediaStreamSource(stream).connect(an);
+    m.textContent='Mikrofon stoppen';m.classList.add('live');loop();
+  }catch(e){stream=null;$('err').textContent='Kein Mikrofonzugriff hier. Öffne die Datei direkt im Browser (z. B. Chrome oder Safari) – Referenztöne funktionieren trotzdem.'}
+});
+}
+</script>
+</body>
+</html>
